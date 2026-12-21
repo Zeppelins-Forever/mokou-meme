@@ -1,6 +1,6 @@
-# mokou
+# Mokou Meme
 
-A self-hosted reaction image finder. Type what you want to say ("stop right there", "smug", "I give up") and get the matching reaction image, ready to paste.
+### A self-hosted reaction image finder. Type what you want to say ("stop right there", "smug", "I give up") and get the matching reaction image, ready to copy or download.
 
 It started as a local replacement for [Emoting Mokou](https://www.emotingmokou.moe/) built on Danbooru's [Emoting Mokou pool](https://danbooru.donmai.us/pools/11667). It works for any folder of reaction images, though.
 
