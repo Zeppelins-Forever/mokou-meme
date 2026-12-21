@@ -14,12 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/local/mokou/internal/jobs"
-	"github.com/local/mokou/internal/library"
-	"github.com/local/mokou/internal/notes"
-	"github.com/local/mokou/internal/scan"
-	"github.com/local/mokou/internal/search"
-	"github.com/local/mokou/internal/store"
+	"mokou-meme/internal/jobs"
+	"mokou-meme/internal/library"
+	"mokou-meme/internal/notes"
+	"mokou-meme/internal/scan"
+	"mokou-meme/internal/search"
+	"mokou-meme/internal/store"
 )
 
 type pageData struct {
@@ -346,9 +346,9 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "search")
 	d.Results = s.runSearch(r)
 	_, d.Active = filterChips(d.Q, d.Mode, d.Sort)
-	d.Title = "mokou"
+	d.Title = "mokou-meme"
 	if d.Q != "" {
-		d.Title = d.Q + " · mokou"
+		d.Title = d.Q + " · mokou-meme"
 	}
 	s.render(w, "page", d)
 }
@@ -424,7 +424,7 @@ func (s *Server) renderMeme(w http.ResponseWriter, r *http.Request, m *library.M
 	d := s.base(r, "meme")
 	md.Full = true
 	d.Meme = md
-	d.Title = m.Caption() + " · mokou"
+	d.Title = m.Caption() + " · mokou-meme"
 	s.render(w, "page", d)
 }
 
@@ -660,7 +660,7 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := s.base(r, "inbox")
-	d.Title = "Inbox · mokou"
+	d.Title = "Inbox · mokou-meme"
 	d.Inbox = s.inboxView(r, skip)
 	s.render(w, "page", d)
 }
@@ -770,7 +770,7 @@ func (s *Server) jobsView(r *http.Request) *jobsData {
 	defer cancel()
 	ids, err := s.aiCli.Models(ctx)
 	if err != nil {
-		d.AIStatus = fmt.Sprintf("Not reachable at %s. Run '%s ai setup' on the machine that should run the models.", cfg.AI.BaseURL, jobs.Prog)
+		d.AIStatus = fmt.Sprintf("Not reachable at %s. Start the AI server (LM Studio or llmster) and check ai.base_url / MOKOU_AI_BASE_URL. Without Docker, '%s ai setup' does this for you.", cfg.AI.BaseURL, jobs.Prog)
 	} else {
 		d.AIOK = true
 		d.AIModels = ids
@@ -789,7 +789,7 @@ func (s *Server) jobsView(r *http.Request) *jobsData {
 
 func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "jobs")
-	d.Title = "Jobs · mokou"
+	d.Title = "Jobs · mokou-meme"
 	d.Jobs = s.jobsView(r)
 	s.render(w, "page", d)
 }

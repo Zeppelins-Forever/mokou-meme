@@ -22,13 +22,13 @@ import (
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
-	"github.com/local/mokou/internal/library"
-	"github.com/local/mokou/internal/notes"
-	"github.com/local/mokou/internal/store"
+	"mokou-meme/internal/library"
+	"mokou-meme/internal/notes"
+	"mokou-meme/internal/store"
 )
 
 // PromptVersion changes whenever the prompt or schema changes meaningfully;
-// `mokou tag --prompt-changed` re-tags memes made with an older version.
+// `mokou-meme tag --prompt-changed` re-tags memes made with an older version.
 const PromptVersion = 2
 
 // Output is the JSON the model must return.
@@ -71,7 +71,7 @@ func Schema(emotions []string) map[string]any {
 }
 
 const systemPrompt = `You tag reaction images (memes) so a person can find the right one to post in a chat.
-Most images in this library are chibi drawings with Chinese or English ("Engrish") captions.
+Images can be drawings, photos, screenshots or edits, and their captions can be in any language.
 Rules:
 - Translation notes and the owner's notes are facts. Prefer them over your own reading of the image.
 - The owner's notes win any conflict.
@@ -90,6 +90,7 @@ type Tagger struct {
 	Thinking     bool
 	Temperature  float64
 	MaxTokens    int
+	LibraryHint  string // the owner's description of the collection
 }
 
 // BuildContext writes everything known about the meme as text for the model.
@@ -193,6 +194,9 @@ func (t *Tagger) Tag(ctx context.Context, m *library.Meme, imgPath string) (*sto
 		maxTok = 4096
 	}
 	sys := systemPrompt
+	if h := strings.TrimSpace(t.LibraryHint); h != "" {
+		sys += "\nAbout this collection, from its owner: " + h
+	}
 	if t.Thinking {
 		sys = "<|think|>\n" + sys // Gemma 4 turns on thinking with this token
 	}

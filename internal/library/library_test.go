@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/local/mokou/internal/config"
-	"github.com/local/mokou/internal/search"
-	"github.com/local/mokou/internal/store"
+	"mokou-meme/internal/config"
+	"mokou-meme/internal/search"
+	"mokou-meme/internal/store"
 )
 
 func pngBytes(t *testing.T, c color.Color) []byte {
@@ -252,5 +252,27 @@ func TestConcurrentEditsKeepAll(t *testing.T) {
 	}
 	if n := len(lib.Get(a).User.Tags); n != 40 {
 		t.Fatalf("kept %d of 40 tags", n)
+	}
+}
+
+func TestFilesAreNotPrivate(t *testing.T) {
+	lib, names := setup(t)
+	lib.AddTags([]string{names["a.png"]}, []string{"x"})
+	h, _, err := lib.Upload("perm.png", bytes.NewReader(pngBytes(t, color.RGBA{7, 7, 7, 255})), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lib.Reload()
+	for _, p := range []string{
+		filepath.Join(lib.Store.PathFor(names["a.png"]), "user.json"),
+		filepath.Join(lib.Cfg.LibraryDir(), filepath.FromSlash(lib.Get(h).Primary().Path)),
+	} {
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm()&0o044 == 0 {
+			t.Fatalf("%s is private: %v", p, fi.Mode())
+		}
 	}
 }

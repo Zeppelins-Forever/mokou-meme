@@ -16,11 +16,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/local/mokou/internal/config"
-	"github.com/local/mokou/internal/db"
-	"github.com/local/mokou/internal/scan"
-	"github.com/local/mokou/internal/search"
-	"github.com/local/mokou/internal/store"
+	"mokou-meme/internal/config"
+	"mokou-meme/internal/db"
+	"mokou-meme/internal/scan"
+	"mokou-meme/internal/search"
+	"mokou-meme/internal/store"
 )
 
 // Embedder turns a search query into a vector. It is optional.
@@ -542,6 +542,9 @@ func (l *Library) Upload(name string, r io.Reader, folder string) (md5 string, d
 		return sum, true, nil
 	}
 	target := scan.UniquePath(dir, scan.SafeName(name))
+	if err := os.Chmod(tmpName, 0o644); err != nil {
+		return "", false, err
+	}
 	if err := os.Rename(tmpName, target); err != nil {
 		return "", false, err
 	}

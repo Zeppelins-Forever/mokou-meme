@@ -1,22 +1,26 @@
-// Command mokou is a self-hosted reaction image finder.
+// Command mokou-meme is a self-hosted reaction image finder.
 //
-//	mokou init                 create mokou.toml and the folder layout
-//	mokou scrape               mirror a Danbooru pool (default 11667)
-//	mokou ai setup             pick a model, install/start llmster
-//	mokou tag                  AI-tag images that have no AI layer yet
-//	mokou embed                compute search vectors
-//	mokou serve                run the web UI
-//	mokou index                rescan, list or re-link orphaned metadata
-//	mokou search <query>       search from the terminal
+//	mokou-meme init                 create mokou.toml and the folder layout
+//	mokou-meme scrape               mirror a Danbooru pool or tag search
+//	mokou-meme ai setup             pick a model, install/start llmster
+//	mokou-meme tag                  AI-tag images that have no AI layer yet
+//	mokou-meme embed                compute search vectors
+//	mokou-meme serve                run the web UI
+//	mokou-meme index                rescan, list or re-link orphaned metadata
+//	mokou-meme search <query>       search from the terminal
+//	mokou-meme healthcheck          exit 0 if the web UI answers (for Docker)
 package main
 
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -25,38 +29,47 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/local/mokou/internal/ai"
-	"github.com/local/mokou/internal/config"
-	"github.com/local/mokou/internal/jobs"
-	"github.com/local/mokou/internal/library"
-	"github.com/local/mokou/internal/search"
-	"github.com/local/mokou/internal/web"
+	_ "time/tzdata" // time zones work in minimal containers
+
+	"golang.org/x/term"
+
+	"mokou-meme/internal/ai"
+	"mokou-meme/internal/config"
+	"mokou-meme/internal/jobs"
+	"mokou-meme/internal/library"
+	"mokou-meme/internal/search"
+	"mokou-meme/internal/web"
 )
 
-var version = "0.2.0"
+var version = "0.3.0"
 
-const usage = `mokou %s: a self-hosted reaction image finder
+const usage = `mokou-meme %s: a self-hosted reaction image finder
 
-Usage: mokou [--root DIR] <command> [flags]
+Usage: mokou-meme [--root DIR] <command> [flags]
 
 Commands:
   init        create mokou.toml and the folder layout in --root
   scrape      download a Danbooru pool or search into the library
   ai setup    detect your hardware, choose a model, install/start llmster
+              (add --lan so Docker or other machines can use the AI server)
   ai status   show whether the AI server answers
   tag         AI-tag images (only untagged ones unless told otherwise)
   embed       compute search vectors for semantic search
   serve       run the web UI
   index       rescan the library; list or re-link orphaned metadata
   search      search from the terminal
+  healthcheck exit 0 if the web UI answers (used by Docker)
   version     print the version
 
 --root defaults to $MOKOU_ROOT, else the current folder.
-Run 'mokou <command> -h' for a command's flags.
+Run 'mokou-meme <command> -h' for a command's flags.
 `
 
 func main() {
 	log.SetFlags(0)
+	if err := dropPrivileges(); err != nil {
+		log.Fatalf("error: %v", err)
+	}
 	root := os.Getenv("MOKOU_ROOT")
 	if root == "" {
 		root = "."
@@ -105,8 +118,10 @@ func main() {
 		err = cmdIndex(root, rest)
 	case "search":
 		err = cmdSearch(ctx, root, rest)
+	case "healthcheck":
+		err = cmdHealthcheck(root)
 	case "version":
-		fmt.Println("mokou", version)
+		fmt.Println("mokou-meme", version)
 	case "help":
 		fmt.Printf(usage, version)
 	default:
@@ -126,8 +141,22 @@ func open(root string) (*library.Library, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(cfg.Root + "/" + config.FileName); err != nil {
-		log.Printf("No %s in %s; using defaults. Run '%s init' to create one.", config.FileName, cfg.Root, prog())
+	if _, err := os.Stat(filepath.Join(cfg.Root, config.FileName)); err != nil {
+		if os.Getenv("MOKOU_AUTOINIT") == "1" {
+			// The Docker image sets MOKOU_AUTOINIT so a fresh /data volume just works.
+			if err := os.MkdirAll(cfg.Root, 0o755); err != nil {
+				return nil, err
+			}
+			if _, err := config.WriteDefault(cfg.Root, cfg.Danbooru.UserID); err != nil {
+				return nil, fmt.Errorf("creating %s: %w (is the data folder writable by this user?)", config.FileName, err)
+			}
+			log.Printf("Created %s in %s with default settings.", config.FileName, cfg.Root)
+			if cfg, err = config.Load(root); err != nil {
+				return nil, err
+			}
+		} else {
+			log.Printf("No %s in %s; using defaults. Run '%s init' to create one.", config.FileName, cfg.Root, prog())
+		}
 	}
 	return library.Open(cfg)
 }
@@ -356,15 +385,63 @@ func cmdSearch(ctx context.Context, root string, args []string) error {
 	return nil
 }
 
+func cmdHealthcheck(root string) error {
+	cfg, err := config.Load(root)
+	if err != nil {
+		return err
+	}
+	_, port, err := net.SplitHostPort(cfg.Server.Listen)
+	if err != nil {
+		return fmt.Errorf("server.listen %q: %w", cfg.Server.Listen, err)
+	}
+	scheme := "http"
+	if cfg.Server.TLS {
+		scheme = "https"
+	}
+	client := &http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{
+		// Only ever talks to itself on localhost, so the private certificate is fine.
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+	}}
+	resp, err := client.Get(fmt.Sprintf("%s://127.0.0.1:%s/healthz", scheme, port))
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusUnauthorized {
+		return fmt.Errorf("health check: HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// inContainer reports whether mokou-meme runs inside Docker.
+func inContainer() bool {
+	_, err := os.Stat("/.dockerenv")
+	return err == nil || os.Getenv("MOKOU_IN_DOCKER") == "1"
+}
+
 // ---- AI setup ----
 
 func cmdAI(ctx context.Context, root string, args []string) error {
 	if len(args) == 0 || (args[0] != "setup" && args[0] != "status") {
-		return errors.New("usage: mokou ai setup | mokou ai status")
+		return errors.New("usage: mokou-meme ai setup [--lan] | mokou-meme ai status")
 	}
 	cfg, err := config.Load(root)
 	if err != nil {
 		return err
+	}
+	if args[0] == "setup" && inContainer() {
+		fmt.Printf(`'ai setup' installs and starts LM Studio, which does not run inside this container.
+
+Run the AI on a machine with a GPU instead (it can be the Docker host):
+  1. Install LM Studio or llmster there and download %s and %s.
+  2. Start its server for the network:  lms server start --port 1234 --bind 0.0.0.0
+  3. Set MOKOU_AI_BASE_URL in your .env file, for example
+       MOKOU_AI_BASE_URL=http://host.docker.internal:1234/v1   (AI on the Docker host)
+       MOKOU_AI_BASE_URL=http://192.168.1.20:1234/v1           (AI on another PC)
+  4. Restart:  docker compose up -d
+Then check it with:  docker compose exec mokou-meme mokou-meme ai status
+`, cfg.AI.ChatModel, cfg.AI.EmbedModel)
+		return nil
 	}
 	if args[0] == "status" {
 		cli := ai.NewClient(cfg.AI.BaseURL, cfg.AI.APIKey, 5*time.Second)
@@ -381,8 +458,15 @@ func cmdAI(ctx context.Context, root string, args []string) error {
 		}
 		return nil
 	}
+	fs := flag.NewFlagSet("ai setup", flag.ExitOnError)
+	lan := fs.Bool("lan", false, "let other machines and Docker containers use this AI server (binds it to 0.0.0.0)")
+	fs.Parse(args[1:])
+	aiLAN = *lan
 	return aiSetup(ctx, root, cfg)
 }
+
+// aiLAN makes 'ai setup' start the AI server for the whole network.
+var aiLAN bool
 
 func contains(list []string, s string) bool {
 	for _, x := range list {
@@ -421,14 +505,14 @@ func yes(prompt string, def bool) bool {
 	return a == "y" || a == "yes"
 }
 
+// interactive is true when a person can answer questions on this terminal.
 func interactive() bool {
-	fi, err := os.Stdin.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 }
 
 // offerSetup runs setup when the AI server is down and someone is at the terminal.
 func offerSetup(ctx context.Context, root string, cfg *config.Config) bool {
-	if !interactive() {
+	if !interactive() || inContainer() {
 		return false
 	}
 	fmt.Printf("The AI server at %s is not answering.\n", cfg.AI.BaseURL)
@@ -484,7 +568,7 @@ func aiSetup(ctx context.Context, root string, cfg *config.Config) error {
 			return err
 		}
 		fmt.Printf("Saved chat_model = %q and embed_model = %q in mokou.toml.\n", model, embed)
-	} else {
+	} else if !aiLAN {
 		fmt.Printf("No mokou.toml yet; run '%s init' and set chat_model = %q.\n", prog(), model)
 	}
 	cfg.AI.ChatModel, cfg.AI.EmbedModel = model, embed
@@ -520,6 +604,14 @@ func aiSetup(ctx context.Context, root string, cfg *config.Config) error {
 	return startModels(ctx, lms, cfg, model, embed, port)
 }
 
+func serverStartArgs(port int) []string {
+	args := []string{"server", "start", "--port", strconv.Itoa(port)}
+	if aiLAN {
+		args = append(args, "--bind", "0.0.0.0")
+	}
+	return args
+}
+
 func gb(b int64) string { return fmt.Sprintf("%.1f GB", float64(b)/(1<<30)) }
 
 // startModels downloads, loads and checks the models, explaining any failure.
@@ -528,7 +620,7 @@ func startModels(ctx context.Context, lms string, cfg *config.Config, model, emb
 		{"daemon", "up"},
 		{"get", model, "--yes"},
 		{"get", embed, "--yes"},
-		{"server", "start", "--port", strconv.Itoa(port)},
+		serverStartArgs(port),
 	} {
 		if err := ai.LMS(lms, step...); err != nil && step[0] != "daemon" {
 			return fmt.Errorf("lms %s failed: %w", strings.Join(step, " "), err)
@@ -588,23 +680,21 @@ func startModels(ctx context.Context, lms string, cfg *config.Config, model, emb
 	if err := t.Ping(ctx); err != nil {
 		return jobs.ModelError(model, err)
 	}
+	if aiLAN {
+		fmt.Printf("\nReady. The AI server accepts connections from your network on port %d.\n", port)
+		fmt.Printf("On the machine running mokou-meme (or in its Docker .env), set the AI address to:\n")
+		fmt.Printf("  http://<this machine's LAN address>:%d/v1   (Docker on this same machine: http://host.docker.internal:%d/v1)\n", port, port)
+		fmt.Printf("  and the model to: %s\n", model)
+		return nil
+	}
 	fmt.Printf("\nReady. Now run:\n  %s tag\n", prog())
 	return nil
 }
 
-// prog is how the user started mokou, for copy-pasteable advice.
+// prog is how the user runs mokou-meme, for copy-pasteable advice.
 func prog() string {
-	p := os.Args[0]
-	if strings.Contains(p, string(os.PathSeparator)) {
-		if wd, err := os.Getwd(); err == nil {
-			if rel, err := filepath.Rel(wd, p); err == nil && !strings.HasPrefix(rel, "..") {
-				if !strings.Contains(rel, string(os.PathSeparator)) {
-					return "." + string(os.PathSeparator) + rel
-				}
-				return rel
-			}
-		}
-		return p
+	if inContainer() {
+		return "docker compose exec mokou-meme mokou-meme"
 	}
-	return p
+	return os.Args[0]
 }

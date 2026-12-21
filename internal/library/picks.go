@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/local/mokou/internal/search"
+	"mokou-meme/internal/search"
 )
 
 // Picks remembers which meme you copied for which query, in an append-only

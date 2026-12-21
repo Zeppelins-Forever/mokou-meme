@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/local/mokou/internal/library"
+	"mokou-meme/internal/library"
 )
 
 // The server replays what LM Studio did with Gemma 4: first all tokens go

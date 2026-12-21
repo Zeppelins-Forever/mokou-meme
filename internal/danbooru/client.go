@@ -18,7 +18,7 @@ import (
 )
 
 // Version goes into the User-Agent.
-const Version = "0.1"
+const Version = "0.3"
 
 // ErrBlocked means Danbooru answered with something other than JSON (for
 // example a challenge page). The scraper stops instead of retrying.
@@ -61,9 +61,9 @@ func NewClient(base string, userID int, login, apiKey string, ratePerSec float64
 // UserAgent follows Danbooru's request: a unique name with the user ID.
 func (c *Client) UserAgent() string {
 	if c.UserID > 0 {
-		return fmt.Sprintf("mokou/%s (user #%d)", Version, c.UserID)
+		return fmt.Sprintf("mokou-meme/%s (user #%d)", Version, c.UserID)
 	}
-	return fmt.Sprintf("mokou/%s (personal meme indexer)", Version)
+	return fmt.Sprintf("mokou-meme/%s (personal meme indexer)", Version)
 }
 
 func (c *Client) wait(ctx context.Context) error {

@@ -91,7 +91,7 @@ func EnsureTLS(dir string, extra []string) (*tls.Config, string, error) {
 		host, _ := os.Hostname()
 		tmpl := &x509.Certificate{
 			SerialNumber:          serial(),
-			Subject:               pkix.Name{CommonName: "mokou local CA (" + host + ")", Organization: []string{"mokou"}},
+			Subject:               pkix.Name{CommonName: "mokou-meme local CA (" + host + ")", Organization: []string{"mokou-meme"}},
 			NotBefore:             time.Now().Add(-time.Hour),
 			NotAfter:              time.Now().AddDate(10, 0, 0),
 			KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
@@ -125,7 +125,7 @@ func EnsureTLS(dir string, extra []string) (*tls.Config, string, error) {
 		}
 		tmpl := &x509.Certificate{
 			SerialNumber: serial(),
-			Subject:      pkix.Name{CommonName: "mokou"},
+			Subject:      pkix.Name{CommonName: "mokou-meme"},
 			NotBefore:    time.Now().Add(-time.Hour),
 			// Apple platforms reject server certificates valid for more than 825 days.
 			NotAfter:    time.Now().AddDate(2, 0, 0),

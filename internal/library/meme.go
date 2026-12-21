@@ -6,10 +6,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/local/mokou/internal/notes"
-	"github.com/local/mokou/internal/scan"
-	"github.com/local/mokou/internal/search"
-	"github.com/local/mokou/internal/store"
+	"mokou-meme/internal/notes"
+	"mokou-meme/internal/scan"
+	"mokou-meme/internal/search"
+	"mokou-meme/internal/store"
 )
 
 // Meme is one image (by hash) with every location and metadata layer.

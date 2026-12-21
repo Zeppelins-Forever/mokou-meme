@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/local/mokou/internal/notes"
-	"github.com/local/mokou/internal/scan"
-	"github.com/local/mokou/internal/store"
+	"mokou-meme/internal/notes"
+	"mokou-meme/internal/scan"
+	"mokou-meme/internal/store"
 )
 
 type Pool struct {
@@ -124,7 +124,7 @@ func (c *Client) Scrape(ctx context.Context, o Options) (Stats, error) {
 		progress(0, len(pool.PostIDs), fmt.Sprintf("Pool %q has %d posts", pool.Name, len(pool.PostIDs)))
 	}
 	if query == "" {
-		return st, errors.New("nothing to scrape: give a pool or tags")
+		return st, errors.New("nothing to download: give a pool ID (for example --pool 11667) or a Danbooru tag search (for example --tags \"smug translated\"), or set danbooru.default_pool")
 	}
 
 	// 1. Post metadata, 200 per page.
@@ -401,6 +401,9 @@ func (c *Client) downloadVerified(ctx context.Context, fileURL, wantMD5, dir, na
 			os.Remove(tmp.Name())
 			lastErr = fmt.Errorf("checksum mismatch (got %s, want %s)", got, wantMD5)
 			continue
+		}
+		if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+			return err
 		}
 		return os.Rename(tmp.Name(), scan.UniquePath(dir, name))
 	}

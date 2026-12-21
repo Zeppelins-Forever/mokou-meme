@@ -17,8 +17,8 @@ import (
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
-	"github.com/local/mokou/internal/library"
-	"github.com/local/mokou/internal/store"
+	"mokou-meme/internal/library"
+	"mokou-meme/internal/store"
 )
 
 const thumbSize = 360

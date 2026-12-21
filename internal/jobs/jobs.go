@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/local/mokou/internal/ai"
-	"github.com/local/mokou/internal/danbooru"
-	"github.com/local/mokou/internal/library"
-	"github.com/local/mokou/internal/search"
-	"github.com/local/mokou/internal/store"
+	"mokou-meme/internal/ai"
+	"mokou-meme/internal/danbooru"
+	"mokou-meme/internal/library"
+	"mokou-meme/internal/search"
+	"mokou-meme/internal/store"
 )
 
 // Reporter receives progress from a running task.
@@ -26,8 +26,8 @@ type Reporter interface {
 	Summary(s string)
 }
 
-// Prog is how the user runs mokou (e.g. "./mokou-linux-amd64"), for advice in messages.
-var Prog = "mokou"
+// Prog is how the user runs mokou-meme (e.g. "./mokou-meme-linux-amd64"), for advice in messages.
+var Prog = "mokou-meme"
 
 // ---- scrape ----
 
@@ -43,7 +43,7 @@ func Scrape(ctx context.Context, lib *library.Library, o ScrapeOptions, r Report
 	c := danbooru.NewClient(cfg.Danbooru.BaseURL, cfg.Danbooru.UserID, cfg.Danbooru.Login, cfg.Danbooru.APIKey, cfg.Danbooru.RatePerSec)
 	c.Log = r.Logf
 	if cfg.Danbooru.UserID == 0 {
-		r.Logf("Note: set danbooru.user_id in mokou.toml; Danbooru asks API clients to include it in the User-Agent.")
+		r.Logf("Note: set your Danbooru user ID (danbooru.user_id in mokou.toml, or MOKOU_DANBOORU_USER_ID); Danbooru asks API clients to include it in the User-Agent.")
 	}
 	r.Logf("User-Agent: %s, %.1f request/s", c.UserAgent(), cfg.Danbooru.RatePerSec)
 	dest := filepath.Join(cfg.LibraryDir(), filepath.FromSlash(cfg.Danbooru.Dest))
@@ -131,7 +131,7 @@ func Tag(ctx context.Context, lib *library.Library, o TagOptions, r Reporter) er
 	t := &ai.Tagger{
 		Client: newAIClient(lib), Model: cfg.AI.ChatModel, Emotions: cfg.AI.Emotions,
 		MaxImageSide: cfg.AI.MaxImageSide, Thinking: cfg.AI.Thinking, Temperature: cfg.AI.Temperature,
-		MaxTokens: cfg.AI.MaxTokens,
+		MaxTokens: cfg.AI.MaxTokens, LibraryHint: cfg.AI.LibraryHint,
 	}
 	todo := selectForTagging(lib, o)
 	if len(todo) == 0 {

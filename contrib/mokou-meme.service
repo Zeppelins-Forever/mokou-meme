@@ -1,0 +1,21 @@
+# systemd user service for running mokou-meme without Docker.
+# Install:
+#   install -m 755 mokou-meme-linux-amd64 ~/.local/bin/mokou-meme
+#   mkdir -p ~/.config/systemd/user
+#   cp contrib/mokou-meme.service ~/.config/systemd/user/
+#   systemctl --user enable --now mokou-meme
+# Keep it running while you are logged out:
+#   loginctl enable-linger $USER
+# Edit MOKOU_ROOT below if your data folder is not ~/mokou-meme.
+[Unit]
+Description=mokou-meme reaction image finder
+After=network-online.target
+
+[Service]
+Environment=MOKOU_ROOT=%h/mokou-meme
+ExecStart=%h/.local/bin/mokou-meme serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

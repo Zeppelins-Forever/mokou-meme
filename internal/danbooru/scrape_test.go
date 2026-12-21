@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/local/mokou/internal/store"
+	"mokou-meme/internal/store"
 )
 
 type fakeLib map[string]bool
@@ -30,7 +30,7 @@ func TestScrape(t *testing.T) {
 	var throttled atomic.Bool
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ua := r.Header.Get("User-Agent"); ua != "mokou/0.1 (user #1131835)" {
+		if ua := r.Header.Get("User-Agent"); ua != "mokou-meme/0.3 (user #1131835)" {
 			t.Errorf("user agent = %q", ua)
 		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")

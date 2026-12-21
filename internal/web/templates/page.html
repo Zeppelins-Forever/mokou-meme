@@ -13,7 +13,7 @@
 </head>
 <body class="page-{{.Page}}">
 <header class="top">
-  <a class="logo" href="/" title="All images">mokou</a>
+  <a class="logo" href="/" title="All images">mokou-meme</a>
   <form id="search" class="search" action="/" method="get" role="search"
     {{if eq .Page "search"}}hx-get="/results" hx-target="#results" hx-trigger="input delay:150ms, submit"{{end}}>
     <input id="q" name="q" type="search" value="{{.Q}}" placeholder="Search reactions… try smug, &quot;stop right there&quot;, in:angry" autocomplete="off" spellcheck="false" aria-label="Search"{{if eq .Page "search"}} autofocus{{end}}>

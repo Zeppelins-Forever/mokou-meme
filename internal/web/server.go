@@ -14,13 +14,14 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/local/mokou/internal/ai"
-	"github.com/local/mokou/internal/jobs"
-	"github.com/local/mokou/internal/library"
+	"mokou-meme/internal/ai"
+	"mokou-meme/internal/jobs"
+	"mokou-meme/internal/library"
 )
 
 //go:embed templates/*.html
@@ -90,7 +91,15 @@ func (s *Server) Handler() http.Handler {
 	if u := s.lib.Cfg.Server.BasicAuthUser; u != "" {
 		h = basicAuth(u, s.lib.Cfg.Server.BasicAuthPass, h)
 	}
-	return h
+	// /healthz stays open so Docker can check the container without a password.
+	withAuth := h
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		withAuth.ServeHTTP(w, r)
+	})
 }
 
 func cacheStatic(h http.Handler) http.Handler {
@@ -125,7 +134,7 @@ func basicAuth(user, pass string, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, p, ok := r.BasicAuth()
 		if !ok || subtle.ConstantTimeCompare([]byte(u), []byte(user)) != 1 || subtle.ConstantTimeCompare([]byte(p), []byte(pass)) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="mokou"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="mokou-meme"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -143,7 +152,7 @@ func (s *Server) Run(ctx context.Context, listen string, useTLS bool) error {
 	}
 	scheme := "http"
 	if useTLS {
-		tc, caPath, err := EnsureTLS(filepath.Join(cfg.CacheDir(), "tls"), cfg.Server.TLSHosts)
+		tc, caPath, err := EnsureTLS(filepath.Join(cfg.Root, "tls"), cfg.Server.TLSHosts)
 		if err != nil {
 			return fmt.Errorf("tls: %w", err)
 		}
@@ -151,14 +160,14 @@ func (s *Server) Run(ctx context.Context, listen string, useTLS bool) error {
 		s.caPath = caPath
 		scheme = "https"
 	}
-	go s.lib.Watch(ctx, 2*time.Minute, nil)
+	go s.lib.Watch(ctx, time.Duration(cfg.Server.RescanMinutes)*time.Minute, nil)
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		srv.Shutdown(sctx)
 	}()
-	printURLs(scheme, ln.Addr().(*net.TCPAddr), useTLS)
+	printURLs(scheme, ln.Addr().(*net.TCPAddr), useTLS, cfg.Server.TLSHosts)
 	if useTLS {
 		err = srv.ServeTLS(ln, "", "")
 	} else {
@@ -170,10 +179,23 @@ func (s *Server) Run(ctx context.Context, listen string, useTLS bool) error {
 	return err
 }
 
-func printURLs(scheme string, addr *net.TCPAddr, useTLS bool) {
+func printURLs(scheme string, addr *net.TCPAddr, useTLS bool, tlsHosts []string) {
+	if os.Getenv("MOKOU_IN_DOCKER") == "1" {
+		log.Printf("mokou-meme is running in Docker. Open %s://<this server's LAN address>:<MOKOU_PORT>/ from any device,", scheme)
+		if useTLS && len(tlsHosts) > 0 {
+			log.Printf("  for example %s://%s:<MOKOU_PORT>/ (from MOKOU_TLS_HOSTS).", scheme, tlsHosts[0])
+		}
+		if useTLS {
+			if len(tlsHosts) == 0 {
+				log.Printf("Warning: MOKOU_TLS is on but MOKOU_TLS_HOSTS is empty; browsers will reject the certificate for your LAN address.")
+			}
+			log.Printf("To trust it on another device, open /ca.pem there once and install it as a trusted certificate.")
+		}
+		return
+	}
 	port := addr.Port
 	if addr.IP.IsUnspecified() {
-		log.Printf("mokou is listening on all interfaces:")
+		log.Printf("mokou-meme is listening on all interfaces:")
 		log.Printf("  %s://localhost:%d/", scheme, port)
 		if addrs, err := net.InterfaceAddrs(); err == nil {
 			for _, a := range addrs {
@@ -183,12 +205,12 @@ func printURLs(scheme string, addr *net.TCPAddr, useTLS bool) {
 			}
 		}
 	} else {
-		log.Printf("mokou is listening on %s://%s/", scheme, addr)
+		log.Printf("mokou-meme is listening on %s://%s/", scheme, addr)
 	}
 	if useTLS {
 		log.Printf("To trust it on another device, open /ca.pem there once and install it as a trusted certificate.")
 	} else if addr.IP.IsUnspecified() {
-		log.Printf("Note: other devices can browse, but copying images needs HTTPS. Set [server] tls = true.")
+		log.Printf("Note: other devices can browse, but copying images needs HTTPS. Set tls = true under [server] in mokou.toml (Docker: MOKOU_TLS=true).")
 	}
 }
 
@@ -198,7 +220,7 @@ func (s *Server) handleCA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-x509-ca-cert")
-	w.Header().Set("Content-Disposition", `attachment; filename="mokou-ca.crt"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="mokou-meme-ca.crt"`)
 	http.ServeFile(w, r, s.caPath)
 }
 

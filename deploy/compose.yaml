@@ -1,0 +1,59 @@
+# mokou-meme: run the published image from Docker Hub.
+#
+#   1. Put this file and .env.example in an empty folder.
+#   2. cp .env.example .env      (then edit .env; every setting is explained there)
+#   3. docker compose up -d
+#   4. Open http://<this-machine>:8017/
+#
+# Update later with:  docker compose pull && docker compose up -d
+# Settings live in .env; you should not need to edit this file.
+
+name: mokou-meme
+
+services:
+  mokou-meme:
+    image: zeppelinsforever/mokou-meme:latest
+    container_name: mokou-meme
+    restart: unless-stopped
+
+    ports:
+      - "${MOKOU_PORT:-8017}:8017"
+
+    volumes:
+      # Settings, metadata, cache, history (and the library unless moved).
+      - ${MOKOU_DATA_DIR:-./data}:/data
+      # Your reaction images. Sub-folders become categories.
+      - ${MOKOU_LIBRARY_PATH:-./data/library}:/data/library
+
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-UTC}
+      MOKOU_TLS: ${MOKOU_TLS:-false}
+      MOKOU_TLS_HOSTS: ${MOKOU_TLS_HOSTS:-}
+      MOKOU_BASIC_AUTH_USER: ${MOKOU_BASIC_AUTH_USER:-}
+      MOKOU_BASIC_AUTH_PASS: ${MOKOU_BASIC_AUTH_PASS:-}
+      MOKOU_HIDE_SENSITIVE: ${MOKOU_HIDE_SENSITIVE:-}
+      MOKOU_DEFAULT_SORT: ${MOKOU_DEFAULT_SORT:-}
+      MOKOU_AI_BASE_URL: ${MOKOU_AI_BASE_URL:-http://host.docker.internal:1234/v1}
+      MOKOU_AI_CHAT_MODEL: ${MOKOU_AI_CHAT_MODEL:-}
+      MOKOU_AI_EMBED_MODEL: ${MOKOU_AI_EMBED_MODEL:-}
+      MOKOU_AI_API_KEY: ${MOKOU_AI_API_KEY:-}
+      MOKOU_AI_LIBRARY_HINT: ${MOKOU_AI_LIBRARY_HINT:-}
+      MOKOU_AI_CONCURRENCY: ${MOKOU_AI_CONCURRENCY:-}
+      MOKOU_DANBOORU_USER_ID: ${MOKOU_DANBOORU_USER_ID:-}
+      MOKOU_DANBOORU_DEFAULT_POOL: ${MOKOU_DANBOORU_DEFAULT_POOL:-}
+      DANBOORU_LOGIN: ${DANBOORU_LOGIN:-}
+      DANBOORU_API_KEY: ${DANBOORU_API_KEY:-}
+
+    # Lets the container reach an AI server running on the Docker host
+    # through the name host.docker.internal (needed on Linux).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    healthcheck:
+      test: ["CMD", "mokou-meme", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
