@@ -1,3 +1,4 @@
 /dist/
 /mokou
 *.exe
+.DS_Store
