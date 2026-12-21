@@ -52,8 +52,8 @@ Everything mokou-meme keeps will live in this folder (unless you point it elsewh
 
 ```sh
 mkdir -p ~/mokou-meme && cd ~/mokou-meme
-curl -fsSLO https://raw.githubusercontent.com/zeppelinsforever/mokou-meme/main/deploy/compose.yaml
-curl -fsSL  https://raw.githubusercontent.com/zeppelinsforever/mokou-meme/main/deploy/.env.example -o .env.example
+curl -fsSLO https://raw.githubusercontent.com/zeppelins-forever/mokou-meme/main/deploy/compose.yaml
+curl -fsSL  https://raw.githubusercontent.com/zeppelins-forever/mokou-meme/main/deploy/.env.example -o .env.example
 cp .env.example .env
 ```
 
@@ -142,7 +142,7 @@ Use this to run your own build from the source code. Everything else (settings, 
 ### B1. Get the source
 
 ```sh
-git clone https://github.com/zeppelinsforever/mokou-meme.git
+git clone https://github.com/zeppelins-forever/mokou-meme.git
 cd mokou-meme
 ```
 
