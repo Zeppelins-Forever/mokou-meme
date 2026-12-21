@@ -1,0 +1,333 @@
+{{define "results"}}
+<div class="resinfo">
+  {{range .Filters}}<a class="chip filter{{if .Folder}} folder{{end}}" href="{{.RemoveURL}}" title="Remove this filter">{{if .Folder}}<span class="ficon" aria-hidden="true"></span>{{end}}{{.Label}} <span aria-hidden="true">×</span></a>{{end}}
+  <span class="count">{{.Total}} {{if eq .Total 1}}image{{else}}images{{end}}</span>
+  {{if .Q}}<span class="muted">· {{.Took}}{{if .Semantic}} · meaning search on{{else if .SemError}} · meaning search unavailable{{else if and (eq .Vectors 0) (ne .Mode "exact") (ne .Mode "fuzzy")}} · meaning search needs AI tags{{end}}</span>{{end}}
+  <span class="spacer"></span>
+  <button type="button" class="linkish" data-select-all>Select all shown</button>
+</div>
+{{if .Recent}}
+<section class="strip" aria-label="Recently used">
+  {{template "striphead" "Recently used"}}
+  <div class="strip-row">{{range .Recent}}{{template "mini" (dict "M" . "Hide" $.Hide)}}{{end}}</div>
+</section>
+{{end}}
+{{if .Memes}}
+<div class="grid" id="grid">{{range .Memes}}{{template "card" (dict "M" . "Hide" $.Hide)}}{{end}}{{template "sentinel" .}}</div>
+{{else}}
+<div class="empty">
+  {{if .Q}}<p>Nothing matches <strong>{{.Q}}</strong>.</p><p class="muted">Try fewer words, the "Typo-tolerant" or "Meaning only" search type, or remove a filter.</p>
+  {{else}}<p>No images here yet.</p><p class="muted">Run <code>mokou scrape</code>, drop images onto this page, or copy files into the library folder.</p>{{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "more"}}{{range .Memes}}{{template "card" (dict "M" . "Hide" $.Hide)}}{{end}}{{template "sentinel" .}}{{end}}
+
+{{define "sentinel"}}{{if .Next}}<div class="sentinel" hx-get="{{.Next}}" hx-trigger="revealed" hx-swap="outerHTML"><span class="spinner" aria-label="Loading more"></span></div>{{end}}{{end}}
+
+{{define "card"}}{{$m := .M}}{{$blur := blur $m .Hide}}
+<div class="card{{if $blur}} nsfw{{end}}" data-md5="{{$m.MD5}}">
+  <label class="sel-wrap" title="Select (x)"><input class="sel" type="checkbox" name="md5" value="{{$m.MD5}}" aria-label="Select"></label>
+  <a class="open" href="/m/{{$m.MD5}}" hx-get="/m/{{$m.MD5}}" hx-target="#viewer-body" title="{{$m.Caption}}">
+    <img src="/thumb/{{$m.MD5}}" alt="{{$m.Caption}}" loading="lazy" decoding="async">
+  </a>
+  <div class="card-actions">
+    <button type="button" class="act" data-copy="{{$m.MD5}}" title="Copy image (Enter)" aria-label="Copy image">{{template "icon-copy"}}</button>
+    <a class="act" href="/file/{{$m.MD5}}?download=1" download title="Download" aria-label="Download image">{{template "icon-download"}}</a>
+  </div>
+  {{if $blur}}<span class="nsfw-label">{{ratingName $m.Rating}} · click to show</span>{{end}}
+  <div class="cap" title="{{$m.Caption}}">{{$m.Caption}}</div>
+  <div class="card-foot">
+    {{with $m.Folder}}{{if isSystem .}}<span class="chip sys small">{{.}}</span>{{else}}<a class="chip folder small" href="{{folderOnly .}}" title="Show folder {{.}}"><span class="ficon" aria-hidden="true"></span><span class="ft">{{.}}</span></a>{{end}}{{end}}
+    {{if $m.HasNotes}}<span class="badge" title="Has translation notes">TL</span>{{end}}
+    {{if $m.Favorite}}<span class="badge fav" title="Favourite">★</span>{{end}}
+  </div>
+</div>{{end}}
+
+{{define "mini"}}{{$m := .M}}
+<a class="mini{{if blur $m .Hide}} nsfw{{end}}" href="/m/{{$m.MD5}}" hx-get="/m/{{$m.MD5}}" hx-target="#viewer-body" data-md5="{{$m.MD5}}" title="{{$m.Caption}}">
+  <img src="/thumb/{{$m.MD5}}" alt="{{$m.Caption}}" loading="lazy">
+</a>{{end}}
+
+{{define "meme"}}{{$m := .M}}{{$blur := blur $m .Hide}}{{$md5 := $m.MD5}}
+<article class="meme" data-md5="{{$md5}}">
+  <header class="meme-head">
+    <h1>{{$m.Caption}}</h1>
+    <div class="actions">
+      <button type="button" class="btn primary" data-copy="{{$md5}}">{{template "icon-copy"}} Copy</button>
+      <button type="button" class="btn" data-share="{{$md5}}" hidden>Share</button>
+      <a class="btn" href="/file/{{$md5}}?download=1" download>{{template "icon-download"}} Download</a>
+      <button type="button" class="btn{{if $m.Favorite}} on{{end}}" hx-post="/m/{{$md5}}/fav" hx-target="#viewer-body">{{if $m.Favorite}}★ Favourite{{else}}☆ Favourite{{end}}</button>
+      {{with $m.Source}}{{if .PostURL}}<a class="btn" href="{{.PostURL}}" target="_blank" rel="noopener noreferrer">Danbooru ↗</a>{{end}}{{end}}
+      {{if not .Full}}<button type="button" class="btn ghost" data-close aria-label="Close">✕</button>{{end}}
+    </div>
+  </header>
+  <div class="meme-body">
+    <div class="viewer-col">
+      {{if .Notes}}<label class="toggle"><input type="checkbox" class="ov-toggle" checked> Show translation boxes <span class="muted">(hover or tap a box to read it below the image)</span></label>{{end}}
+      <div class="viewer{{if $blur}} nsfw{{end}}">
+        <div class="stage">
+          <img src="/file/{{$md5}}" alt="{{$m.Caption}}">
+          {{range $i, $n := .Notes}}{{if $n.Style}}<div class="note-box" style="{{$n.Style}}" tabindex="0" role="button" aria-label="Translation note {{inc $i}}"><div class="note-body">{{$n.Overlay}}</div></div>{{end}}{{end}}
+        </div>
+        {{if $blur}}<button type="button" class="reveal">{{ratingName $m.Rating}} · show</button>{{end}}
+      </div>
+      <div class="note-reader" hidden aria-live="polite">
+        <div class="nr-head">
+          <span class="nr-title"></span><span class="spacer"></span>
+          <button type="button" class="nr-btn" data-nr="-1" aria-label="Previous note">‹</button>
+          <button type="button" class="nr-btn" data-nr="1" aria-label="Next note">›</button>
+          <button type="button" class="nr-btn" data-nr="0" aria-label="Close note">×</button>
+        </div>
+        <div class="nr-body"></div>
+      </div>
+      {{with $m.Source}}{{with .Tags.Artist}}<p class="credit">Art by {{join . ", "}}{{with $m.Source.PostURL}} · <a href="{{.}}" target="_blank" rel="noopener noreferrer">source post</a>{{end}}</p>{{end}}{{end}}
+      {{if .Similar}}
+      <section class="strip">{{template "striphead" "Similar"}}<div class="strip-row">{{range .Similar}}{{template "mini" (dict "M" . "Hide" $.Hide)}}{{end}}</div></section>
+      {{end}}
+    </div>
+    <div class="info-col">
+      {{if .Notes}}
+      <details class="panel" open>
+        <summary>Translation notes ({{len .Notes}})</summary>
+        <div class="notes-scroll">{{range .Notes}}<div class="note">{{.HTML}}</div>{{end}}</div>
+      </details>
+      {{end}}
+      {{with .Commentary}}
+      <details class="panel">
+        <summary>Artist commentary</summary>
+        {{if or .OriginalTitle .OriginalDescription}}<div class="note"><strong>{{.OriginalTitle}}</strong><p class="pre">{{.OriginalDescription}}</p></div>{{end}}
+        {{if or .TranslatedTitle .TranslatedDescription}}<div class="note"><strong>{{.TranslatedTitle}}</strong><p class="pre">{{.TranslatedDescription}}</p></div>{{end}}
+      </details>
+      {{end}}
+
+      <section class="panel tags">
+        <h2>Tags</h2>
+        <div class="tag-group"><span class="tg-label">Folder</span>
+          {{range .Tags.Folder}}<a class="chip folder" href="{{folderOnly .Path}}" title="Show everything in {{.Path}}"><span class="ficon" aria-hidden="true"></span>{{.Path}}</a>{{else}}<span class="muted">{{if $m.Folder}}{{$m.Folder}}{{else}}library root{{end}}</span>{{end}}
+        </div>
+        <div class="tag-group"><span class="tg-label">Yours</span>
+          {{range .Tags.User}}<span class="chip user"><a href="{{tagURL .}}">{{.}}</a><button type="button" class="x" hx-post="/m/{{$md5}}/untag" hx-vals='{"tag": {{jsonStr .}}}' hx-target="#viewer-body" title="Remove tag">×</button></span>{{else}}<span class="muted">none yet</span>{{end}}
+        </div>
+        {{if .Tags.AIFeel}}<div class="tag-group"><span class="tg-label">AI feel</span>
+          {{range .Tags.AIFeel}}<span class="chip ai"><a href="{{tagURL .}}">{{.}}</a><button type="button" class="x" hx-post="/m/{{$md5}}/untag" hx-vals='{"tag": {{jsonStr .}}}' hx-target="#viewer-body" title="Reject this AI tag">×</button></span>{{end}}
+        </div>{{end}}
+        {{if .Tags.AIKeyword}}<div class="tag-group"><span class="tg-label">AI words</span>
+          {{range .Tags.AIKeyword}}<span class="chip ai"><a href="{{tagURL .}}">{{.}}</a><button type="button" class="x" hx-post="/m/{{$md5}}/untag" hx-vals='{"tag": {{jsonStr .}}}' hx-target="#viewer-body" title="Reject this AI tag">×</button></span>{{end}}
+        </div>{{end}}
+        {{if or .Tags.Danbooru .Tags.Character}}<div class="tag-group"><span class="tg-label">Danbooru</span>
+          {{range .Tags.Character}}<span class="chip db char"><a href="{{searchURL (printf "char:%s" .) "" ""}}">{{.}}</a></span>{{end}}
+          {{range .Tags.Danbooru}}<span class="chip db"><a href="{{tagURL .}}">{{.}}</a><button type="button" class="x" hx-post="/m/{{$md5}}/untag" hx-vals='{"tag": {{jsonStr .}}}' hx-target="#viewer-body" title="Hide this tag">×</button></span>{{end}}
+        </div>{{end}}
+        {{if .Tags.Rejected}}<div class="tag-group"><span class="tg-label">Hidden</span>
+          {{range .Tags.Rejected}}<button type="button" class="chip rejected" hx-post="/m/{{$md5}}/unreject" hx-vals='{"tag": {{jsonStr .}}}' hx-target="#viewer-body" title="Restore">{{.}}</button>{{end}}
+        </div>{{end}}
+        <form class="row" hx-post="/m/{{$md5}}/tags" hx-target="#viewer-body">
+          <input name="tags" placeholder="Add tags, comma separated" autocomplete="off" aria-label="Add tags">
+          <button class="btn">Add</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>Folder</h2>
+        <form class="row" hx-post="/m/{{$md5}}/move" hx-target="#viewer-body">
+          <input name="folder" list="folder-list" value="{{$m.Folder}}" placeholder="folder/subfolder (new folders are created)" aria-label="Folder" autocomplete="off">
+          <button class="btn">Move</button>
+          <button type="button" class="btn danger" hx-post="/m/{{$md5}}/trash" hx-target="#viewer-body" title="Move to _trash">Trash</button>
+        </form>
+      </section>
+
+      <section class="panel ai">
+        <h2>AI description {{with $m.AI}}<span class="muted small">{{.Model}} · {{date .GeneratedAt}}{{with .Confidence}} · {{.}} confidence{{end}}</span>{{end}}</h2>
+        {{with $m.AI}}
+          {{if .Error}}<p class="error">Last run failed: {{.Error}}</p>{{end}}
+          {{with .Caption}}<p>{{.}}</p>{{end}}
+          {{with .Meaning}}<p><strong>Means:</strong> {{.}}</p>{{end}}
+          {{with .Reference}}<p><strong>References:</strong> {{.}}</p>{{end}}
+          {{if .UseWhen}}<p><strong>Use when:</strong></p><ul class="usewhen">{{range .UseWhen}}<li>{{.}}</li>{{end}}</ul>{{end}}
+          {{if or .TextOriginal .TextEnglish}}<p><strong>Text in image:</strong> {{.TextOriginal}}{{with .TextEnglish}}<br><span class="muted">→ {{.}}</span>{{end}}</p>{{end}}
+        {{else}}<p class="muted">Not tagged by the AI yet.</p>{{end}}
+        <button type="button" class="btn" hx-post="/m/{{$md5}}/retag" hx-swap="outerHTML">{{if $m.AI}}Re-run AI{{else}}Run AI now{{end}}</button>
+      </section>
+
+      <section class="panel">
+        <h2>Your title and notes</h2>
+        <form hx-post="/m/{{$md5}}/text" hx-target="#viewer-body" class="stack">
+          <input name="title" value="{{with $m.User}}{{.Title}}{{end}}" placeholder="Title (shown under the thumbnail)" aria-label="Title">
+          <textarea name="notes" rows="3" placeholder="Context: what it means, when you use it. The AI treats this as fact." aria-label="Notes">{{with $m.User}}{{.Notes}}{{end}}</textarea>
+          <button class="btn">Save</button>
+        </form>
+      </section>
+
+      <details class="panel">
+        <summary>File info</summary>
+        <dl class="info">
+          {{range .Locations}}<dt>File</dt><dd><code>{{.}}</code></dd>{{end}}
+          <dt>Size</dt><dd>{{size $m.Primary.Size}}{{if $m.Width}} · {{$m.Width}}×{{$m.Height}}{{end}}</dd>
+          <dt>Rating</dt><dd>{{ratingName $m.Rating}}</dd>
+          <dt>Added</dt><dd>{{date $m.Primary.Added}}</dd>
+          <dt>MD5</dt><dd><code>{{$md5}}</code></dd>
+          {{with $m.Source}}<dt>Post</dt><dd><a href="{{.PostURL}}" target="_blank" rel="noopener noreferrer">#{{.PostID}}</a>{{range .Pools}} · pool {{.ID}} #{{inc .Position}}{{end}}</dd>{{end}}
+        </dl>
+      </details>
+    </div>
+  </div>
+</article>{{end}}
+
+{{define "inbox"}}
+<div class="inbox">
+  <div class="inbox-head">
+    <h1>Inbox</h1>
+    <span class="muted">{{.Count}} to sort</span>
+    <span class="spacer"></span>
+    <form action="/upload" method="post" enctype="multipart/form-data" class="row">
+      <input type="file" name="files" multiple accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Images to upload">
+      <button class="btn">Upload</button>
+    </form>
+  </div>
+  {{with .M}}{{$m := .}}
+  <div class="inbox-body">
+    <div class="viewer-col">
+      <div class="viewer{{if blur $m $.Hide}} nsfw{{end}}">
+        <div class="stage">
+          <img src="/file/{{$m.MD5}}" alt="{{$m.Caption}}">
+          {{range $i, $n := $.Notes}}{{if $n.Style}}<div class="note-box" style="{{$n.Style}}" tabindex="0" role="button" aria-label="Translation note {{inc $i}}"><div class="note-body">{{$n.Overlay}}</div></div>{{end}}{{end}}
+        </div>
+        {{if blur $m $.Hide}}<button type="button" class="reveal">{{ratingName $m.Rating}} · show</button>{{end}}
+      </div>
+      <div class="note-reader" hidden aria-live="polite">
+        <div class="nr-head">
+          <span class="nr-title"></span><span class="spacer"></span>
+          <button type="button" class="nr-btn" data-nr="-1" aria-label="Previous note">‹</button>
+          <button type="button" class="nr-btn" data-nr="1" aria-label="Next note">›</button>
+          <button type="button" class="nr-btn" data-nr="0" aria-label="Close note">×</button>
+        </div>
+        <div class="nr-body"></div>
+      </div>
+      <p class="muted">{{$m.Name}} · <a href="/m/{{$m.MD5}}">details</a></p>
+    </div>
+    <form class="inbox-form panel" hx-post="/inbox/sort" hx-target="#inbox">
+      <input type="hidden" name="md5" value="{{$m.MD5}}">
+      <input type="hidden" name="skip" value="{{$.Skip}}">
+      <p class="caption">{{$m.Caption}}</p>
+      {{range $.Notes}}{{with .Dialogue}}<p class="dialogue">“{{.}}”</p>{{end}}{{end}}
+      <label class="stack">Add tags (optional)<input name="tags" placeholder="comma separated" autocomplete="off"></label>
+      <p class="muted">Press a number to move it:</p>
+      <div class="pins">
+        {{range $i, $p := $.Pinned}}<button type="button" class="btn pin" data-key="{{inc $i}}" hx-post="/inbox/sort" hx-vals='{"folder": {{jsonStr $p}}}' hx-target="#inbox"><kbd>{{inc $i}}</kbd> {{$p}}</button>{{else}}<span class="muted">Make some folders first (type one below), or set [inbox] pinned in mokou.toml.</span>{{end}}
+      </div>
+      <div class="row">
+        <input name="other_folder" list="folder-list" placeholder="Other folder… (new folders are created)" autocomplete="off" aria-label="Folder">
+        <button class="btn primary">Move</button>
+      </div>
+      <div class="row">
+        <button type="button" class="btn ghost" hx-get="/inbox?skip={{add $.Skip 1}}" hx-target="#inbox" data-key="s"><kbd>s</kbd> Skip</button>
+        <button type="button" class="btn danger" hx-post="/inbox/sort" hx-vals='{"folder": "_trash"}' hx-target="#inbox"><kbd>t</kbd> Trash</button>
+      </div>
+    </form>
+  </div>
+  {{else}}
+  <div class="empty"><p>The inbox is empty.</p><p class="muted">New downloads and uploads land here. Paste or drop images anywhere to add them.</p></div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "jobs"}}
+<div class="jobs">
+  <h1>Jobs</h1>
+  <section class="panel">
+    <h2>AI server</h2>
+    <p class="{{if .AIOK}}ok{{else}}error{{end}}">{{.AIStatus}}</p>
+    {{if .AIOK}}<p class="muted">Models available: {{join .AIModels ", "}}</p>{{end}}
+    <p class="muted">Chat model <code>{{.ChatModel}}</code>, embedding model <code>{{.EmbedModel}}</code>. Change them with <code>mokou ai setup</code> or in mokou.toml.</p>
+    <p class="muted">{{.Total}} images · {{.Untagged}} without AI tags · {{.Vectors}} with search vectors{{if .Orphans}} · {{.Orphans}} metadata folders without an image (run Rescan to re-link){{end}}</p>
+  </section>
+  <div class="job-forms">
+    <form class="panel stack" hx-post="/jobs/start" hx-target="#jobstatus">
+      <h2>Download from Danbooru</h2>
+      <input type="hidden" name="kind" value="scrape">
+      <label>Pool ID <input name="pool" type="number" value="{{.Pool}}" min="0"></label>
+      <label>Extra tags <input name="tags" placeholder="optional, e.g. translated"></label>
+      <label class="check"><input type="checkbox" name="full" value="1"> Re-check every post's notes</label>
+      <button class="btn primary">Start</button>
+    </form>
+    <form class="panel stack" hx-post="/jobs/start" hx-target="#jobstatus">
+      <h2>AI tagging</h2>
+      <input type="hidden" name="kind" value="tag">
+      <label>Only images matching <input name="where" placeholder="any search, e.g. in:_inbox (blank = all)"></label>
+      <label class="check"><input type="checkbox" name="prompt_changed" value="1"> Also re-tag images tagged by an older prompt</label>
+      <label class="check"><input type="checkbox" name="force" value="1"> Re-tag everything selected</label>
+      <button class="btn primary"{{if not .AIOK}} disabled title="The AI server is not reachable"{{end}}>Start</button>
+    </form>
+    <form class="panel stack" hx-post="/jobs/start" hx-target="#jobstatus">
+      <h2>Search vectors</h2>
+      <input type="hidden" name="kind" value="embed">
+      <p class="muted">Runs automatically after tagging. Run it after editing many tags.</p>
+      <label class="check"><input type="checkbox" name="force" value="1"> Recompute all</label>
+      <button class="btn"{{if not .AIOK}} disabled{{end}}>Start</button>
+    </form>
+    <form class="panel stack" hx-post="/jobs/start" hx-target="#jobstatus">
+      <h2>Rescan library</h2>
+      <input type="hidden" name="kind" value="rescan">
+      <p class="muted">Picks up files changed outside mokou and re-links metadata of re-saved images. Also runs on its own every 2 minutes.</p>
+      <button class="btn">Rescan</button>
+    </form>
+  </div>
+  <div id="jobstatus" hx-get="/jobs/status" hx-trigger="every 2s">{{template "jobstatus" .Jobs}}</div>
+</div>
+{{end}}
+
+{{define "jobstatus"}}
+{{range .}}
+<section class="panel job{{if .Running}} running{{end}}">
+  <div class="job-head">
+    <strong>{{.Kind}}</strong>
+    <span class="muted">{{if .Running}}running for {{since .Started}}{{else}}finished in {{duration .Started .Finished}}{{end}}</span>
+    {{if .Err}}<span class="error">{{.Err}}</span>{{else if not .Running}}<span class="ok">done</span>{{end}}
+    <span class="spacer"></span>
+    {{if .Running}}<button class="btn danger" hx-post="/jobs/cancel" hx-vals='{"id": {{.ID}}}' hx-target="#jobstatus">Cancel</button>{{end}}
+  </div>
+  {{if .Total}}<progress max="{{.Total}}" value="{{.Done}}"></progress> <span class="muted">{{.Done}} / {{.Total}}</span>{{end}}
+  {{with .Msg}}<p class="muted">{{.}}</p>{{end}}
+  {{if .Log}}<details{{if .Running}} open{{end}}><summary>Log</summary><pre class="log">{{range lastLines .Log 40}}{{.}}
+{{end}}</pre></details>{{end}}
+</section>
+{{else}}<p class="muted">No jobs have run since mokou started. Jobs started from the command line show their progress there.</p>{{end}}
+{{end}}
+
+{{define "striphead"}}<div class="strip-head"><h2>{{.}}</h2><span class="spacer"></span><button type="button" class="strip-btn" data-strip="-1" aria-label="Scroll left">‹</button><button type="button" class="strip-btn" data-strip="1" aria-label="Scroll right">›</button></div>{{end}}
+
+{{define "icon-copy"}}<svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>{{end}}
+
+{{define "icon-download"}}<svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>{{end}}
+
+{{define "busy"}}<span class="busy"><span class="spinner sm" aria-hidden="true"></span> {{.}}</span>{{end}}
+
+{{define "jobpill"}}
+<div id="jobpill" class="jobpill" data-state="{{.State}}" data-job="{{.ID}}" data-summary="{{.Summary}}"
+  hx-get="/jobs/pill" hx-trigger="every 2s, mokou:job from:body" hx-swap="outerMorph">
+  {{if .State}}
+  <details class="jp">
+    <summary class="jp-sum jp-{{.State}}" title="Background task: click for details">
+      {{if eq .State "running"}}<span class="spinner sm" aria-hidden="true"></span>{{else if eq .State "failed"}}<span class="jp-icon" aria-hidden="true">✕</span>{{else}}<span class="jp-icon" aria-hidden="true">✓</span>{{end}}
+      <span class="jp-label">{{.Label}}{{if .Total}} {{.Done}}/{{.Total}}{{end}}</span>
+    </summary>
+    <div class="jp-menu">
+      <div class="jp-title"><strong>{{.Label}}</strong> <span class="muted">{{.When}}</span></div>
+      {{if .Total}}<progress max="{{.Total}}" value="{{.Done}}"></progress>{{end}}
+      {{with .Msg}}<p class="muted small">{{.}}</p>{{end}}
+      {{with .Summary}}<p>{{.}}</p>{{end}}
+      {{with .Err}}<p class="error">{{.}}</p>{{end}}
+      {{if .Log}}<pre class="log">{{range .Log}}{{.}}
+{{end}}</pre>{{end}}
+      <div class="row">
+        <a class="btn" href="/jobs">All jobs</a>
+        {{if eq .State "running"}}<button type="button" class="btn danger" hx-post="/jobs/cancel" hx-vals='{"id": {{.ID}}}' hx-swap="none">Cancel</button>
+        {{else}}<button type="button" class="btn ghost" hx-post="/jobs/dismiss" hx-vals='{"id": {{.ID}}}' hx-swap="none">Dismiss</button>{{end}}
+      </div>
+    </div>
+  </details>
+  {{end}}
+</div>
+{{end}}

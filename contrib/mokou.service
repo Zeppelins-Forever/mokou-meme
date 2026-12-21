@@ -1,0 +1,17 @@
+# systemd user unit. Install:
+#   cp contrib/mokou.service ~/.config/systemd/user/
+#   systemctl --user enable --now mokou
+# Adjust the paths below. To keep it running while logged out:
+#   loginctl enable-linger $USER
+[Unit]
+Description=mokou reaction image finder
+After=network-online.target
+
+[Service]
+Environment=MOKOU_ROOT=%h/mokou
+ExecStart=%h/.local/bin/mokou serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,127 @@
+{{define "page"}}<!doctype html>
+<html lang="en" data-theme="{{.Theme}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{{.Title}}</title>
+<meta name="htmx-config" content='{"defaultTimeout":30000,"morphIgnore":["data-htmx-powered","open"]}'>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<script src="/static/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body class="page-{{.Page}}">
+<header class="top">
+  <a class="logo" href="/" title="All images">mokou</a>
+  <form id="search" class="search" action="/" method="get" role="search"
+    {{if eq .Page "search"}}hx-get="/results" hx-target="#results" hx-trigger="input delay:150ms, submit"{{end}}>
+    <input id="q" name="q" type="search" value="{{.Q}}" placeholder="Search reactions… try smug, &quot;stop right there&quot;, in:angry" autocomplete="off" spellcheck="false" aria-label="Search"{{if eq .Page "search"}} autofocus{{end}}>
+    <select name="mode" title="Search type" aria-label="Search type">
+      <option value="all"{{if or (eq .Mode "") (eq .Mode "all")}} selected{{end}}>All signals</option>
+      <option value="exact"{{if eq .Mode "exact"}} selected{{end}}>Exact words</option>
+      <option value="fuzzy"{{if eq .Mode "fuzzy"}} selected{{end}}>Typo-tolerant</option>
+      <option value="semantic"{{if eq .Mode "semantic"}} selected{{end}}>Meaning only</option>
+    </select>
+    <select name="sort" title="Sort" aria-label="Sort">
+      <option value=""{{if eq .Sort ""}} selected{{end}}>Best match</option>
+      <option value="newest"{{if eq .Sort "newest"}} selected{{end}}>Newest added</option>
+      <option value="oldest"{{if eq .Sort "oldest"}} selected{{end}}>Oldest added</option>
+      <option value="name"{{if eq .Sort "name"}} selected{{end}}>File name A–Z</option>
+      <option value="name_desc"{{if eq .Sort "name_desc"}} selected{{end}}>File name Z–A</option>
+      <option value="used"{{if eq .Sort "used"}} selected{{end}}>Most used</option>
+      <option value="recent"{{if eq .Sort "recent"}} selected{{end}}>Recently used</option>
+      <option value="pool"{{if eq .Sort "pool"}} selected{{end}}>Pool order</option>
+      <option value="random"{{if eq .Sort "random"}} selected{{end}}>Shuffle</option>
+    </select>
+  </form>
+  <nav class="nav">
+    <a href="/inbox" class="navlink{{if eq .Page "inbox"}} on{{end}}">Inbox{{if .InboxCount}} <span class="pill">{{.InboxCount}}</span>{{end}}</a>
+    {{template "jobpill" .Pill}}
+    <a href="/jobs" class="navlink{{if eq .Page "jobs"}} on{{end}}">Jobs</a>
+    <label class="navlink upload-btn" for="upload-input" title="Upload images (or paste / drop anywhere)">Upload</label>
+    <form class="pref" hx-post="/prefs" hx-trigger="change" hx-swap="none">
+      <input type="hidden" name="hide_present" value="1">
+      <label title="Blur images rated sensitive or above until clicked"><input type="checkbox" name="hide" value="1"{{if .Hide}} checked{{end}}> <span class="lbl">Blur sensitive</span></label>
+    </form>
+    <form class="pref" hx-post="/prefs" hx-swap="none">
+      <button class="navlink icon" name="theme" value="{{if eq .Theme "dark"}}light{{else}}dark{{end}}" title="Switch to {{if eq .Theme "dark"}}light{{else}}dark{{end}} theme">{{if eq .Theme "dark"}}☀{{else}}☾{{end}}</button>
+    </form>
+  </nav>
+</header>
+<div class="layout">
+  <aside class="side">
+    <details class="side-box" data-desktop-open>
+      <summary>Folders</summary>
+      <ul class="tree">
+        <li><a href="{{searchURL "" "" ""}}" class="{{if and (eq .Page "search") (eq .Active "")}}active{{end}}">All images <span class="n">{{.Count}}</span></a></li>
+        {{range .Folders.Children}}{{template "folder" (dict "N" . "Active" $.Active "Q" $.Q)}}{{end}}
+      </ul>
+    </details>
+    <details class="side-box quick" data-desktop-open>
+      <summary>Filters</summary>
+      <a href="{{searchURL "is:fav" "" ""}}">★ Favourites</a>
+      <a href="{{searchURL "is:used" "" "recent"}}">Recently used</a>
+      <a href="{{searchURL "has:notes" "" ""}}">Has translation notes</a>
+      <a href="{{searchURL "is:untagged" "" ""}}">Not tagged yet</a>
+      <a href="{{searchURL "is:sensitive" "" ""}}">Sensitive</a>
+      <a href="{{searchURL "in:/_trash" "" ""}}">Trash</a>
+    </details>
+    <details class="side-box help">
+      <summary>Search tips</summary>
+      <ul>
+        <li><code>"exact phrase"</code>, <code>-word</code></li>
+        <li><code>in:angry</code> any folder named angry; <code>in:/work/funny</code> one exact folder (and its subfolders)</li>
+        <li><code>tag:smug</code> <code>char:kaguya</code> <code>rating:s</code> <code>ext:gif</code> <code>name:4211</code></li>
+        <li><code>has:notes</code> <code>has:ai</code> <code>is:untagged</code> <code>is:fav</code> <code>is:used</code></li>
+        <li>Keys: <kbd>/</kbd> search, arrows move, <kbd>Enter</kbd> copy, <kbd>o</kbd> open, <kbd>x</kbd> select, <kbd>Esc</kbd> close</li>
+      </ul>
+    </details>
+  </aside>
+  <main class="main">
+  {{if eq .Page "search"}}
+    <form id="grid-form" class="grid-form" onsubmit="return false">
+      <div class="bulkbar" role="toolbar" aria-label="Selected images">
+        <span class="selcount" id="selcount">0 selected</span>
+        <input name="bulk_tags" placeholder="tags, comma separated" autocomplete="off">
+        <button type="button" class="btn" hx-post="/bulk?action=addtags" hx-swap="none">Add tags</button>
+        <button type="button" class="btn" hx-post="/bulk?action=removetags" hx-swap="none">Remove tags</button>
+        <input name="bulk_folder" list="folder-list" placeholder="folder/subfolder" autocomplete="off">
+        <button type="button" class="btn" hx-post="/bulk?action=move" hx-swap="none">Move</button>
+        <button type="button" class="btn" hx-post="/bulk?action=fav" hx-swap="none">★</button>
+        <button type="button" class="btn" hx-post="/bulk?action=retag" hx-swap="none" title="Run the AI tagger on these">AI tag</button>
+        <button type="button" class="btn danger" hx-post="/bulk?action=trash" hx-swap="none">Trash</button>
+        <button type="button" class="btn ghost" data-clear-selection>Clear</button>
+      </div>
+      <div id="results" hx-get="/results" hx-include="#search" hx-trigger="mokou:refresh from:body">{{template "results" .Results}}</div>
+    </form>
+  {{else if eq .Page "meme"}}
+    <div id="viewer-body" class="full">{{template "meme" .Meme}}</div>
+  {{else if eq .Page "inbox"}}
+    <div id="inbox">{{template "inbox" .Inbox}}</div>
+  {{else if eq .Page "jobs"}}
+    {{template "jobs" .Jobs}}
+  {{end}}
+  </main>
+</div>
+{{if ne .Page "meme"}}<dialog id="viewer" aria-label="Image details"><div id="viewer-body"></div></dialog>{{end}}
+<datalist id="folder-list">{{range .FlatFolders}}<option value="{{.Path}}">{{end}}</datalist>
+<form id="upload-form" hx-post="/upload" hx-encoding="multipart/form-data" hx-trigger="change" hx-swap="none" hidden>
+  <input type="file" name="files" id="upload-input" multiple accept="image/png,image/jpeg,image/gif,image/webp">
+</form>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="dropzone" aria-hidden="true">Drop images to add them to the Inbox</div>
+</body>
+</html>{{end}}
+
+{{define "folder"}}{{$n := .N}}
+<li class="{{if isSystem $n.Path}}sys{{end}}">
+  {{if $n.Children}}
+  <details{{if or (isAncestor .Active $n.Path) (isActive .Active $n.Path)}} open{{end}}>
+    <summary><a href="{{folderURL .Q $n.Path}}" class="{{if isActive .Active $n.Path}}active{{end}}" title="{{$n.Path}}">{{$n.Name}}{{if $n.Dup}} <span class="dup">in {{$n.Path}}</span>{{end}} <span class="n">{{$n.Count}}</span></a></summary>
+    <ul>{{range $n.Children}}{{template "folder" (dict "N" . "Active" $.Active "Q" $.Q)}}{{end}}</ul>
+  </details>
+  {{else}}
+  <a href="{{folderURL .Q $n.Path}}" class="{{if isActive .Active $n.Path}}active{{end}}" title="{{$n.Path}}">{{$n.Name}}{{if $n.Dup}} <span class="dup">in {{$n.Path}}</span>{{end}} <span class="n">{{$n.Count}}</span></a>
+  {{end}}
+</li>{{end}}
