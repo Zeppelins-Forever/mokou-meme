@@ -23,8 +23,8 @@ It started as a local take on [Emoting Mokou](https://www.emotingmokou.moe/) for
 
 ```sh
 mkdir -p ~/mokou-meme && cd ~/mokou-meme
-curl -fsSLO https://raw.githubusercontent.com/zeppelinsforever/mokou-meme/main/deploy/compose.yaml
-curl -fsSL  https://raw.githubusercontent.com/zeppelinsforever/mokou-meme/main/deploy/.env.example -o .env.example
+curl -fsSLO https://raw.githubusercontent.com/zeppelins-forever/mokou-meme/main/deploy/compose.yaml
+curl -fsSL  https://raw.githubusercontent.com/zeppelins-forever/mokou-meme/main/deploy/.env.example -o .env.example
 cp .env.example .env        # edit .env: folders, PUID/PGID, time zone
 docker compose up -d
 ```
